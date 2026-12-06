@@ -58,7 +58,7 @@ let speed, dist, score, lives, spawnT, objs, invuln, shake, particles, popups, w
 let best = +(localStorage.getItem('proace_best') || 0);
 
 function reset() {
-  lane = 1; laneX = 0; speed = 4.2; dist = 0; score = 0; lives = 3;
+  lane = 1; laneX = 0; speed = 5.2; dist = 0; score = 0; lives = 3;
   spawnT = 0.6; objs = []; invuln = 0; shake = 0; particles = []; popups = []; walkT = 0;
 }
 reset();
@@ -69,14 +69,20 @@ function spawn() {
   // pick a pattern: some lanes get lights, one free lane always exists
   const free = Math.floor(Math.random() * 3);
   const r = Math.random();
-  const lightCount = speed > 7 ? (r < 0.45 ? 2 : 1) : (r < 0.2 ? 2 : 1);
+  // more double rows of lights the faster you go
+  const lightCount = r < Math.min(0.7, 0.3 + (speed - 5.2) * 0.07) ? 2 : 1;
   const lanesOpen = [0, 1, 2].filter(l => l !== free).sort(() => Math.random() - 0.5);
   for (let i = 0; i < lightCount && i < lanesOpen.length; i++)
     objs.push({ type: 'light', lane: lanesOpen[i], z: FAR, hit: false });
-  // car in the free lane (most of the time), slightly offset in depth
-  if (Math.random() < 0.8)
-    objs.push({ type: 'car', lane: free, z: FAR + 1.5 + Math.random() * 2, hit: false,
+  // a van: usually in the free lane, but sometimes tucked right behind a
+  // street light, so you have to dodge the light and then quickly cut back in
+  if (Math.random() < 0.85) {
+    const risky = Math.random() < 0.35;
+    const vanLane = risky ? lanesOpen[0] : free;
+    const z = risky ? FAR + 1.3 + Math.random() * 0.4 : FAR + 1.5 + Math.random() * 2;
+    objs.push({ type: 'car', lane: vanLane, z, hit: false,
       color: CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)] });
+  }
 }
 
 // ---------- Input ----------
@@ -450,15 +456,16 @@ function update(dt) {
   popups = popups.filter(p => p.life > 0);
   if (state !== 'play') return;
 
-  speed = Math.min(11, speed + dt * 0.09);
+  speed = Math.min(14, speed + dt * 0.14);
   if (invuln > 0) invuln -= dt;
   spawnT -= dt;
-  if (spawnT <= 0) { spawn(); spawnT = Math.max(0.55, 2.6 / (speed / 4.2)) * (0.85 + Math.random() * 0.3); }
+  if (spawnT <= 0) { spawn(); spawnT = Math.max(0.45, 2.1 / (speed / 5.2)) * (0.85 + Math.random() * 0.3); }
 
   for (const o of objs) {
+    const prevZ = o.z;
     o.z -= speed * dt;
     if (o.hit) continue;
-    const near = Math.abs(o.z - CAM) < 0.18;
+    const near = prevZ >= CAM - 0.18 && o.z <= CAM + 0.18;
     const sameLane = Math.abs(LANES[o.lane] - laneX) < 0.5;
     if (near && sameLane) {
       o.hit = true;
@@ -468,7 +475,7 @@ function update(dt) {
         popups.push({ x: p.x, y: p.y - unit(), text: '+1 Proace City', life: 0.9 });
         for (let i = 0; i < 14; i++) particles.push({ x: p.x, y: p.y - unit() * 0.5, vx: (Math.random() - 0.5) * 400, vy: -Math.random() * 500, life: 0.7, c: ['#ffd54a', '#fff', '#e0312b'][i % 3] });
       } else if (invuln <= 0) {
-        lives--; invuln = 1.4; shake = 0.35; sfx.crash();
+        lives--; invuln = 1.0; shake = 0.35; sfx.crash();
         if (navigator.vibrate) navigator.vibrate(120);
         popups.push({ x: p.x, y: p.y - unit() * 1.4, text: 'BONK!', life: 0.9, bad: true });
         if (lives <= 0) gameOver();
